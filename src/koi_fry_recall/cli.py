@@ -10,6 +10,11 @@ from typing import Any
 
 from .fry_query_intake import IntakeValidationError
 from .koi_wal_vault import EditionNotFoundError, StaleEditionConflictError
+from .paired_recall_eval import (
+    CheckpointInputMismatchError,
+    FinalizationBlockedError,
+    PairedReportNotFoundError,
+)
 from .recall_coordinator import RecallCoordinator
 
 
@@ -58,6 +63,36 @@ def build_parser() -> argparse.ArgumentParser:
     eval_p = sub.add_parser("eval", help="Compute Recall@k, MRR, and NDCG@k from evaluation cases JSON")
     eval_p.add_argument("--input", help="Path to evaluation cases JSON (defaults to sample_data/fry_eval_cases.json)")
     eval_p.add_argument("--k", type=int, default=None, help="Cutoff rank k")
+
+    paired_p = sub.add_parser(
+        "eval-paired",
+        help="Run/resume old-vs-new paired ranking evaluation and publish provisional/final reports",
+    )
+    paired_p.add_argument(
+        "--input",
+        help="Path to paired evaluation cases JSON (defaults to sample_data/paired_eval_cases.json)",
+    )
+    paired_p.add_argument("--k", type=int, default=None, help="Cutoff rank k")
+    paired_p.add_argument(
+        "--publish-mode",
+        default=None,
+        choices=["AUTO", "PROVISIONAL", "FINAL"],
+        help="AUTO: final when all annotations are ready, provisional otherwise; FINAL is rejected if pending",
+    )
+    paired_p.add_argument("--run-id", default=None, help="Explicit run id to resume; defaults to fingerprint auto-resume")
+    paired_p.add_argument("--note", default="", help="Audit note attached to the published report")
+    paired_p.add_argument(
+        "--interrupt-after",
+        type=int,
+        default=None,
+        help="Score at most N new queries this invocation, then stop with a resumable checkpoint saved",
+    )
+    paired_p.add_argument(
+        "--report-id",
+        default=None,
+        help="Fetch a previously published report (including superseded ones) instead of running an evaluation",
+    )
+    paired_p.add_argument("--list", action="store_true", help="List all paired reports including superseded history")
     return parser
 
 
@@ -117,10 +152,37 @@ def main(argv: list[str] | None = None) -> int:
             if args.k is not None:
                 payload["k"] = args.k
             output = coord.evaluate_recall(payload)
+        elif args.command == "eval-paired":
+            if args.list:
+                output = coord.list_paired_reports()
+            elif args.report_id:
+                output = coord.get_paired_report(args.report_id)
+            else:
+                paired_path = args.input or (coord.project_root / "sample_data" / "paired_eval_cases.json")
+                payload = _read_json_file(paired_path)
+                if args.k is not None:
+                    payload["k"] = args.k
+                if args.publish_mode is not None:
+                    payload["publish_mode"] = args.publish_mode
+                if args.run_id is not None:
+                    payload["run_id"] = args.run_id
+                if args.note:
+                    payload["note"] = args.note
+                if args.interrupt_after is not None:
+                    payload["interrupt_after"] = args.interrupt_after
+                output = coord.run_paired_eval(payload)
         else:
             parser.error(f"Unknown command: {args.command}")
             return 2
-    except (IntakeValidationError, StaleEditionConflictError, EditionNotFoundError, ValueError) as exc:
+    except (
+        IntakeValidationError,
+        StaleEditionConflictError,
+        EditionNotFoundError,
+        FinalizationBlockedError,
+        CheckpointInputMismatchError,
+        PairedReportNotFoundError,
+        ValueError,
+    ) as exc:
         print(json.dumps({"error": type(exc).__name__, "message": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
         return 1
 

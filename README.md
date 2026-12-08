@@ -14,6 +14,7 @@
 - `src/koi_fry_recall/koi_ban_hub/`：基于 SQLite WAL `BEGIN IMMEDIATE` 乐观锁的禁运规则发布/回滚与下游缓存广播
 - `src/koi_fry_recall/koi_dispatch_log/`：SHA-256 哈希链禁运拦截/放行凭证台账与 `fsync + os.replace` 原子导出
 - `src/koi_fry_recall/fry_recall_eval/`：Recall@k、MRR、NDCG@k 离线评测与空相关集/全负样本分桶防护
+- `src/koi_fry_recall/paired_recall_eval/`：新旧排序成对指标报告（暂定/终版发布、标注指纹失效、SQLite 断点续评）
 
 ## 快速运行
 
@@ -40,6 +41,13 @@ PYTHONPATH=src python3 -m koi_fry_recall.cli policy --action state
 
 # 召回评测指标
 PYTHONPATH=src python3 -m koi_fry_recall.cli eval
+
+# 新旧排序成对评测（AUTO：标注未齐先发 PROVISIONAL，补齐后再发 FINAL）
+PYTHONPATH=src python3 -m koi_fry_recall.cli eval-paired
+# 模拟评测中断：本次最多新计分 2 条，进度落盘
+PYTHONPATH=src python3 -m koi_fry_recall.cli eval-paired --interrupt-after 2
+# 再次执行即从检查点恢复；--report-id 查历史（含已 SUPERSEDED）报告，--list 列出全部报告
+PYTHONPATH=src python3 -m koi_fry_recall.cli eval-paired --list
 ```
 
 ### 3. 启动 HTTP JSON API（容器端口 `8000`，宿主机映射 `19609`）
@@ -68,4 +76,7 @@ curl -s http://127.0.0.1:19609/healthz
 | `POST` | `/api/ban/publish` | 乐观锁发布新禁运规则版本并广播失效下游缓存 |
 | `POST` | `/api/ban/rollback` | 乐观锁回滚至历史禁运版本 |
 | `POST` | `/api/eval/recall` | 离线计算 Recall@k、MRR 与 NDCG@k |
+| `POST` | `/api/eval/paired` | 新旧排序成对评测，发布暂定/终版报告并支持断点续评（待补标注时 FINAL 返回 409） |
+| `GET` | `/api/eval/paired/reports` | 列出全部成对报告（含已失效的历史报告） |
+| `GET` | `/api/eval/paired/reports/{report_id}` | 查询单份成对报告，失效报告内容仍可查 |
 | `GET` | `/api/dispatch/chain` | 校验并查询 SHA-256 凭证哈希链（可选 `?export=1` 原子导出） |

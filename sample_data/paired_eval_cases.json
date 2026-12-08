@@ -1,0 +1,50 @@
+{
+  "k": 3,
+  "publish_mode": "AUTO",
+  "note": "Old RRF baseline vs new IPS-calibrated ranking; rare-pattern annotations may arrive late",
+  "cases": [
+    {
+      "query_id": "PAIR-001",
+      "description": "Kohaku 12-15cm wholesale match",
+      "relevant": {"LOT-KH-012": 3.0, "LOT-KH-001": 2.0, "LOT-KH-002": 1.0},
+      "old_predictions": ["LOT-KH-001", "LOT-KH-012", "LOT-KH-003", "LOT-KH-002"],
+      "new_predictions": ["LOT-KH-012", "LOT-KH-001", "LOT-KH-002", "LOT-KH-003"]
+    },
+    {
+      "query_id": "PAIR-002",
+      "description": "Showa Sanshoku heritage match",
+      "relevant": {"LOT-SW-006": 3.0, "LOT-SW-007": 2.0},
+      "old_predictions": ["LOT-KH-001", "LOT-SW-006", "LOT-SW-007"],
+      "new_predictions": ["LOT-SW-006", "LOT-SW-007", "LOT-KH-001"]
+    },
+    {
+      "query_id": "PAIR-003",
+      "description": "New ranker returns empty predictions; empty prediction still scores zero",
+      "relevant": {"LOT-TS-004": 2.0},
+      "old_predictions": ["LOT-TS-004", "LOT-TS-005"],
+      "new_predictions": []
+    },
+    {
+      "query_id": "PAIR-004",
+      "description": "Legacy side missing from the offline dump; excluded from paired denominator",
+      "relevant": {"LOT-SU-008": 2.0},
+      "old_predictions": null,
+      "new_predictions": ["LOT-SU-008"]
+    },
+    {
+      "query_id": "PAIR-005",
+      "description": "Empty relevant set (embargoed season); excluded and reported separately",
+      "relevant": {},
+      "old_predictions": [],
+      "new_predictions": ["LOT-KH-003"]
+    },
+    {
+      "query_id": "PAIR-006",
+      "description": "Rare Ginrin Showa pattern; expert annotation delayed until next morning",
+      "relevant": {},
+      "old_predictions": ["LOT-GR-021", "LOT-GR-022"],
+      "new_predictions": ["LOT-GR-022", "LOT-GR-021"],
+      "annotation_ready": false
+    }
+  ]
+}

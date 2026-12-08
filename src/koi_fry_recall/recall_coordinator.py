@@ -15,6 +15,12 @@ from .koi_dispatch_log import KoiDispatchLogService
 from .koi_ips_calibrator import CalibrationInputCandidate, KoiIpsCalibratorService
 from .koi_wal_vault import KoiWalVault, StaleEditionConflictError
 from .ox_bag_quota_mixer import OxBagQuotaMixerService, QuotaSlotDemand
+from .paired_recall_eval import (
+    CheckpointInputMismatchError,
+    FinalizationBlockedError,
+    PairedEvalStore,
+    PairedRecallEvalService,
+)
 from .pond_multi_recall import PondLotRecord, PondMultiRecallService, RecallQuerySpec
 
 
@@ -30,10 +36,16 @@ class RecallCoordinator:
         db_path: str | Path | None = None,
         policy_path: str | Path | None = None,
         pond_seed_path: str | Path | None = None,
+        paired_eval_db_path: str | Path | None = None,
     ) -> None:
         root = _default_project_root()
         self.project_root = root
         self.db_path = Path(db_path or os.environ.get("KOI_FRY_DB") or (root / "data" / "koi_fry_recall.sqlite3"))
+        self.paired_eval_db_path = Path(
+            paired_eval_db_path
+            or os.environ.get("KOI_FRY_PAIRED_EVAL_DB")
+            or (root / "data" / "paired_recall_eval.sqlite3")
+        )
         self.policy_path = Path(
             policy_path or os.environ.get("KOI_FRY_POLICY") or (root / "configs" / "quarantine_policy.json")
         )
@@ -53,6 +65,8 @@ class RecallCoordinator:
             observers=[self.quarantine_gate, self.ips_calibrator, self.dispatch_log],
         )
         self.eval_service = FryRecallEvalService()
+        self.paired_eval_store = PairedEvalStore(self.paired_eval_db_path)
+        self.paired_eval_service = PairedRecallEvalService(self.paired_eval_store)
 
         policy_data = self._load_json(self.policy_path)
         self.ban_hub.bootstrap_policy(
@@ -338,6 +352,37 @@ class RecallCoordinator:
             raise ValueError("Eval payload must include 'cases' array")
         k = int(payload.get("k", 3))
         return self.eval_service.evaluate(payload["cases"], k=k).to_dict()
+
+    def run_paired_eval(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Run/resume an old-vs-new paired ranking evaluation and publish a provisional or final report."""
+        if not isinstance(payload, dict) or not isinstance(payload.get("cases"), list):
+            raise ValueError("Paired eval payload must include 'cases' array")
+        k = int(payload.get("k", 3))
+        publish_mode = str(payload.get("publish_mode", "AUTO"))
+        run_id = payload.get("run_id")
+        note = str(payload.get("note", ""))
+        interrupt_after = payload.get("interrupt_after")
+        if interrupt_after is not None:
+            interrupt_after = int(interrupt_after)
+            if interrupt_after <= 0:
+                raise ValueError("interrupt_after must be a positive integer when provided")
+        return self.paired_eval_service.run_paired_evaluation(
+            payload["cases"],
+            k=k,
+            publish_mode=publish_mode,
+            run_id=str(run_id) if run_id is not None else None,
+            note=note,
+            interrupt_after=interrupt_after,
+        )
+
+    def get_paired_report(self, report_id: str) -> dict[str, Any]:
+        """Fetch one paired report; superseded report content stays fully queryable."""
+        return self.paired_eval_service.get_report(str(report_id))
+
+    def list_paired_reports(self) -> dict[str, Any]:
+        """List every paired report, including superseded history, newest first."""
+        reports = self.paired_eval_service.list_reports()
+        return {"total_reports": len(reports), "reports": reports}
 
     def get_dispatch_chain(self, export_path: str | Path | None = None) -> dict[str, Any]:
         """Verify and return SHA-256 dispatch ledger links, optionally exporting atomically."""

@@ -12,6 +12,11 @@ from urllib.parse import parse_qs, urlparse
 
 from .fry_query_intake import IntakeValidationError
 from .koi_wal_vault import EditionNotFoundError, StaleEditionConflictError
+from .paired_recall_eval import (
+    CheckpointInputMismatchError,
+    FinalizationBlockedError,
+    PairedReportNotFoundError,
+)
 from .recall_coordinator import RecallCoordinator
 
 
@@ -25,6 +30,9 @@ ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/ban/publish", "description": "Optimistic-locked quarantine edition publish"},
     {"method": "POST", "path": "/api/ban/rollback", "description": "Optimistic-locked quarantine edition rollback"},
     {"method": "POST", "path": "/api/eval/recall", "description": "Recall@k, MRR, and NDCG@k evaluation with empty/negative bucketing"},
+    {"method": "POST", "path": "/api/eval/paired", "description": "Old-vs-new paired ranking report with provisional/final publishing and resumable checkpoints"},
+    {"method": "GET", "path": "/api/eval/paired/reports", "description": "List paired reports including superseded history"},
+    {"method": "GET", "path": "/api/eval/paired/reports/{report_id}", "description": "Fetch one paired report; superseded content remains queryable"},
     {"method": "GET", "path": "/api/dispatch/chain", "description": "Verify and inspect SHA-256 hash-chained dispatch vouchers"},
 ]
 
@@ -91,6 +99,11 @@ class KoiRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, {"routes": ROUTE_CATALOG})
             elif path == "/api/ban/state":
                 self._send_json(HTTPStatus.OK, coord.get_ban_state())
+            elif path == "/api/eval/paired/reports":
+                self._send_json(HTTPStatus.OK, coord.list_paired_reports())
+            elif path.startswith("/api/eval/paired/reports/"):
+                report_id = path.rsplit("/", 1)[-1]
+                self._send_json(HTTPStatus.OK, coord.get_paired_report(report_id))
             elif path == "/api/dispatch/chain":
                 export_flag = query_params.get("export", ["0"])[0] == "1"
                 export_path = (
@@ -102,6 +115,11 @@ class KoiRequestHandler(BaseHTTPRequestHandler):
                     HTTPStatus.NOT_FOUND,
                     {"error": "not_found", "message": f"Unknown GET route: {path}"},
                 )
+        except PairedReportNotFoundError as exc:
+            self._send_json(
+                HTTPStatus.NOT_FOUND,
+                {"error": "paired_report_not_found", "message": str(exc)},
+            )
         except Exception as exc:
             self._send_json(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -128,6 +146,8 @@ class KoiRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, coord.rollback_ban(body))
             elif path == "/api/eval/recall":
                 self._send_json(HTTPStatus.OK, coord.evaluate_recall(body))
+            elif path == "/api/eval/paired":
+                self._send_json(HTTPStatus.OK, coord.run_paired_eval(body))
             else:
                 self._send_json(
                     HTTPStatus.NOT_FOUND,
@@ -137,6 +157,11 @@ class KoiRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 HTTPStatus.BAD_REQUEST,
                 {"error": "bad_request", "code": exc.code, "message": exc.message},
+            )
+        except CheckpointInputMismatchError as exc:
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {"error": "checkpoint_mismatch", "code": "INPUT_FINGERPRINT_MISMATCH", "message": str(exc)},
             )
         except (ValueError, TypeError, KeyError) as exc:
             self._send_json(
@@ -152,6 +177,21 @@ class KoiRequestHandler(BaseHTTPRequestHandler):
                     "active_version": exc.active_version,
                     "message": str(exc),
                 },
+            )
+        except FinalizationBlockedError as exc:
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {
+                    "error": "finalization_blocked",
+                    "code": "PENDING_ANNOTATIONS",
+                    "pending_query_ids": exc.pending_query_ids,
+                    "message": str(exc),
+                },
+            )
+        except PairedReportNotFoundError as exc:
+            self._send_json(
+                HTTPStatus.NOT_FOUND,
+                {"error": "paired_report_not_found", "message": str(exc)},
             )
         except EditionNotFoundError as exc:
             self._send_json(

@@ -210,6 +210,8 @@ class TestEndToEndPipelineAndServer(unittest.TestCase):
 
     def test_cli_subcommands_demo_degraded_policy_and_eval_exit_zero(self) -> None:
         cli_db = str(Path(self.tmp_dir.name) / "cli.sqlite3")
+        paired_db = str(Path(self.tmp_dir.name) / "cli_paired.sqlite3")
+        sample_paired = str(Path(__file__).resolve().parents[1] / "sample_data" / "paired_eval_cases.json")
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             self.assertEqual(cli.main(["--db", cli_db, "demo"]), 0)
@@ -217,7 +219,123 @@ class TestEndToEndPipelineAndServer(unittest.TestCase):
             self.assertEqual(cli.main(["--db", cli_db, "policy", "--action", "state"]), 0)
             self.assertEqual(cli.main(["--db", cli_db, "eval"]), 0)
             self.assertEqual(cli.main(["--db", cli_db, "recall", "--query", "红白 锦鲤 12-15cm", "--boxes", "6"]), 0)
+            self.assertEqual(
+                cli.main(
+                    [
+                        "--db",
+                        cli_db,
+                        "eval-paired",
+                        "--input",
+                        sample_paired,
+                        "--interrupt-after",
+                        "2",
+                    ]
+                ),
+                0,
+            )
+            self.assertEqual(
+                cli.main(["--db", cli_db, "eval-paired", "--input", sample_paired]),
+                0,
+            )
+            self.assertEqual(cli.main(["--db", cli_db, "eval-paired", "--list"]), 0)
         self.assertIn('"mode": "demo"', buf.getvalue())
+        self.assertIn("PROVISIONAL", buf.getvalue())
+
+    def test_paired_eval_http_lifecycle_provisional_supersede_and_resume(self) -> None:
+        import os
+
+        paired_db = str(Path(self.tmp_dir.name) / "paired_isolated.sqlite3")
+        previous_env = os.environ.get("KOI_FRY_PAIRED_EVAL_DB")
+        os.environ["KOI_FRY_PAIRED_EVAL_DB"] = paired_db
+        try:
+            server = create_server(
+                host="127.0.0.1",
+                port=0,
+                db_path=str(Path(self.tmp_dir.name) / "paired_srv.sqlite3"),
+            )
+            port = server.server_address[1]
+            base_url = f"http://127.0.0.1:{port}"
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                cases = [
+                    {
+                        "query_id": "P1",
+                        "relevant": {"L1": 2.0},
+                        "old_predictions": ["LX"],
+                        "new_predictions": ["L1"],
+                    },
+                    {
+                        "query_id": "P2",
+                        "relevant": {"L2": 2.0},
+                        "old_predictions": ["L2"],
+                        "new_predictions": [],
+                    },
+                    {
+                        "query_id": "P3-RARE",
+                        "relevant": {"L3": 2.0},
+                        "old_predictions": ["LZ"],
+                        "new_predictions": ["L3"],
+                        "annotation_ready": False,
+                    },
+                ]
+
+                st, first = self._http_request(
+                    base_url, "POST", "/api/eval/paired", {"k": 3, "cases": cases}
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(first["status"], "PROVISIONAL")
+                self.assertEqual(first["scored_query_count"], 2)
+                self.assertEqual(first["pending_query_ids"], ["P3-RARE"])
+                first_id = first["report_id"]
+
+                # FINAL while annotations pending -> 409, no new report inserted.
+                st, blocked = self._http_request(
+                    base_url,
+                    "POST",
+                    "/api/eval/paired",
+                    {"k": 3, "cases": cases, "publish_mode": "FINAL"},
+                )
+                self.assertEqual(st, 409)
+                self.assertEqual(blocked["error"], "finalization_blocked")
+
+                # Late rare-pattern annotation arrives -> FINAL report, old report superseded but readable.
+                for case in cases:
+                    if case["query_id"] == "P3-RARE":
+                        case["annotation_ready"] = True
+                st, final_report = self._http_request(
+                    base_url, "POST", "/api/eval/paired", {"k": 3, "cases": cases}
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(final_report["status"], "FINAL")
+                self.assertEqual(final_report["scored_query_count"], 3)
+                self.assertEqual(final_report["supersession_reason"], "ANNOTATION_REVISION")
+
+                st, stale = self._http_request(
+                    base_url, "GET", f"/api/eval/paired/reports/{first_id}"
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(stale["status"], "SUPERSEDED")
+                self.assertEqual(len(stale["cases"]), 3)
+
+                st, listing = self._http_request(base_url, "GET", "/api/eval/paired/reports")
+                self.assertEqual(st, 200)
+                self.assertGreaterEqual(listing["total_reports"], 2)
+
+                st, missing = self._http_request(
+                    base_url, "GET", "/api/eval/paired/reports/PR-MISSING"
+                )
+                self.assertEqual(st, 404)
+                self.assertEqual(missing["error"], "paired_report_not_found")
+            finally:
+                server.shutdown()
+                server.server_close()
+        finally:
+            if previous_env is None:
+                os.environ.pop("KOI_FRY_PAIRED_EVAL_DB", None)
+            else:
+                os.environ["KOI_FRY_PAIRED_EVAL_DB"] = previous_env
+
 
     def test_cli_invalid_query_returns_nonzero(self) -> None:
         cli_db = str(Path(self.tmp_dir.name) / "cli_err.sqlite3")

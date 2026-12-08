@@ -50,3 +50,26 @@ $$\sum_{i} a_i = B$$
 - **WAL 乐观锁**：`BEGIN IMMEDIATE` 事务内校验 `expected_version == active_version`，不匹配立即回滚并拒绝提交。
 - **哈希链公式**：`entry_hash = SHA256(canonical_json({voucher_id, request_id, config_hash, decision, reason_codes, payload_hash, prev_hash}))`。
 - **离线评测分桶**：`EVALUATED_POSITIVE`、`EMPTY_RELEVANT_SET`、`EMPTY_PREDICTIONS`、`ALL_NEGATIVE_BUCKET`；`EMPTY_RELEVANT_SET` 不进入正例分母而单独报告弃权正确率，杜绝除零异常。
+
+## 7. 新旧排序成对离线评测与报告生命周期 (`paired_recall_eval`)
+
+### 7.1 成对资格规则
+- 每条查询同时携带 `old_predictions`（旧排序）与 `new_predictions`（新排序）。任一侧键缺失或显式为 `null` 表示该侧预测源数据不存在，查询**不得计入成对指标**，按 `MISSING_OLD_PREDICTIONS` / `MISSING_NEW_PREDICTIONS` / `MISSING_BOTH_PREDICTIONS` 显式分桶并从分母剔除。
+- 空数组 `[]` 是合法的“空预测”：两侧均存在时查询保留在成对分母内，空侧照常计分（Recall/MRR/NDCG 记 0.0，归入 `EMPTY_PREDICTIONS` 桶）。
+- 空相关集 (`EMPTY_RELEVANT_SET`) 不计入成对分母；重复 `query_id` 仅首个出现参与评测，其余记 `DUPLICATE_QUERY_SKIPPED`。
+
+### 7.2 成对指标
+- 对成对分母内每条查询分别用旧、新预测计算 `recall_at_k`、`mrr`、`ndcg_at_k`，并报告逐查询差值 `Δ = new − old`。
+- 每个指标聚合输出旧侧均值、新侧均值、平均差值，以及 `new_better_count` / `old_better_count` / `tie_count`（差值绝对值不超过 `1e-12` 视为持平）。
+
+### 7.3 暂定 / 终版发布决策
+- `annotation_ready=false` 的查询（如稀有花纹标注迟到）记 `PENDING_ANNOTATION`，不计分并列入 `pending_query_ids`。
+- 发布模式：`AUTO`（默认，无待补标注出 `FINAL`，否则出 `PROVISIONAL`）、`PROVISIONAL`（强制暂定）、`FINAL`（仍存在待补标注时抛 `FinalizationBlockedError`，HTTP 映射 409，且不落库任何报告）。
+
+### 7.4 标注修订、指纹与报告失效
+- `annotation_fingerprint = SHA256(canonical_json([{query_id, relevant, annotation_ready}, ...]))`；`input_fingerprint` 额外覆盖两侧预测与描述，用于校验恢复点。
+- 每次发布在同一 `BEGIN IMMEDIATE` 事务内把所有 `PROVISIONAL`/`FINAL` 旧报告置为 `SUPERSEDED`（记录 `superseded_by`、`superseded_at` 与原因 `ANNOTATION_REVISION` / `REPORT_REISSUE` / `INITIAL_PUBLICATION`），旧报告快照内容永久保留、可按 `report_id` 查询。
+
+### 7.5 断点续评与去重计分
+- 每个评测运行 (`run_id`) 把每条输入出现（`query_id` + `occurrence_index` 复合主键）的计分结果即时写入 SQLite WAL 检查点；恢复时跳过所有已保存出现，**同一查询不得重复计分**。
+- 无显式 `run_id` 时按 `input_fingerprint` 自动恢复未完成运行；显式 `run_id` 恢复但输入指纹不一致时抛 `CheckpointInputMismatchError`（HTTP 409）。
