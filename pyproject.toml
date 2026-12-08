@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "koi-fry-recall"
+version = "0.1.0"
+description = "Ornamental koi fry multi-channel recall fusion, IPS calibration, oxygen box quota mixing, and quarantine ban linkage backend"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

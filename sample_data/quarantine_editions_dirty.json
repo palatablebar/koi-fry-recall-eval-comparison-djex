@@ -1,0 +1,61 @@
+{
+  "scenarios": [
+    {
+      "scenario_id": "DIRTY-STALE-EDITION-01",
+      "description": "Stale expected_version publish attempt under concurrent ban edition update",
+      "expected_version": 0,
+      "edition_tag": "2026-summer-stale-overwrite",
+      "rules": [
+        {
+          "rule_id": "QBAN-STALE-99",
+          "tier": "QUARANTINE_BAN",
+          "sub_priority": 100,
+          "action": "BLOCK",
+          "pond_regions": ["HIROSHIMA_EAST"],
+          "reason_code": "STALE_RULE_TEST"
+        }
+      ]
+    },
+    {
+      "scenario_id": "DIRTY-OOD-NOISE-02",
+      "description": "Out-of-distribution non-aquaculture electronics query",
+      "request": {
+        "request_id": "REQ-OOD-001",
+        "query": "RTX 5090 laptop 2TB SSD mechanical keyboard rgb",
+        "length_spec": "15cm",
+        "dest_temp_spec": "25C",
+        "oxygen_spec": "24h",
+        "transit_hours": 10.0,
+        "dest_airport": "PVG_CARGO",
+        "dest_region": "CN_EAST",
+        "layovers": 0,
+        "requested_boxes": 5,
+        "top_k": 3
+      }
+    },
+    {
+      "scenario_id": "DIRTY-HEATWAVE-CURFEW-03",
+      "description": "Heatwave 36C tarmac + restricted curfew airport + KHV pond conflict",
+      "request": {
+        "request_id": "REQ-HEAT-003",
+        "query": "大正三色 桃太郎 15-18cm 急件",
+        "strain_hint": "大正三色",
+        "length_spec": "15-18cm",
+        "dest_temp_spec": "36.5℃",
+        "oxygen_spec": "20h",
+        "transit_hours": 18.5,
+        "dest_airport": "NRT_NIGHT_CARGO",
+        "dest_region": "JP_NARITA",
+        "layovers": 2,
+        "requested_boxes": 4,
+        "top_k": 4
+      }
+    },
+    {
+      "scenario_id": "DIRTY-EXTREME-LOGITS-04",
+      "description": "Extreme ±500 raw calibration logits stress check",
+      "logits": [500.0, 498.5, -500.0, 12.0, -480.0],
+      "temperature": 1.0
+    }
+  ]
+}

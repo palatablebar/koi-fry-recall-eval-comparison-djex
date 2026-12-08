@@ -1,0 +1,46 @@
+{
+  "k": 3,
+  "cases": [
+    {
+      "query_id": "EVAL-001",
+      "description": "Kohaku 12-15cm wholesale match",
+      "relevant": {
+        "LOT-KH-001": 2.0,
+        "LOT-KH-012": 3.0,
+        "LOT-KH-002": 1.0
+      },
+      "predicted_ids": ["LOT-KH-012", "LOT-KH-001", "LOT-KH-003", "LOT-KH-002"]
+    },
+    {
+      "query_id": "EVAL-002",
+      "description": "Showa Sanshoku heritage match",
+      "relevant": {
+        "LOT-SW-006": 3.0,
+        "LOT-SW-007": 2.0
+      },
+      "predicted_ids": ["LOT-KH-001", "LOT-SW-006", "LOT-SW-007"]
+    },
+    {
+      "query_id": "EVAL-003",
+      "description": "Empty relevant set (embargoed season with zero legal stock)",
+      "relevant": {},
+      "predicted_ids": []
+    },
+    {
+      "query_id": "EVAL-004",
+      "description": "All-negative bucket (predictions miss all relevant lots)",
+      "relevant": {
+        "LOT-SU-008": 2.0
+      },
+      "predicted_ids": ["LOT-YO-010", "LOT-KH-003", "LOT-TC-009"]
+    },
+    {
+      "query_id": "EVAL-005",
+      "description": "Empty predictions when relevant stock exists",
+      "relevant": {
+        "LOT-TS-004": 2.0
+      },
+      "predicted_ids": []
+    }
+  ]
+}

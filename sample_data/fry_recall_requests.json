@@ -1,0 +1,49 @@
+{
+  "requests": [
+    {
+      "request_id": "REQ-WHL-202606-001",
+      "query": "红白 锦鲤 鱼苗 大日 12-15cm 纯氧打包",
+      "strain_hint": "红白",
+      "length_spec": "12-15cm",
+      "dest_temp_spec": "26.5℃",
+      "oxygen_spec": "28h",
+      "transit_hours": 14.0,
+      "dest_airport": "PVG_CARGO",
+      "dest_region": "CN_EAST",
+      "layovers": 0,
+      "requested_boxes": 10,
+      "top_k": 5,
+      "preferred_bloodlines": ["DAINICHI", "SAKAI"]
+    },
+    {
+      "request_id": "REQ-WHL-202606-002",
+      "query": "昭和三色 １５０ｍｍ 伊佐 高背 鱼苗",
+      "strain_hint": "昭和",
+      "length_spec": "130-170mm",
+      "dest_temp_spec": "88F",
+      "oxygen_spec": "24小时",
+      "transit_hours": 16.0,
+      "dest_airport": "SZX_COLD",
+      "dest_region": "CN_SOUTH",
+      "layovers": 1,
+      "requested_boxes": 7,
+      "top_k": 4,
+      "preferred_bloodlines": ["ISA", "DAINICHI"]
+    },
+    {
+      "request_id": "REQ-WHL-202606-003",
+      "query": "大正三色 白写 混合配箱 12-16cm",
+      "strain_hint": "大正三色",
+      "length_spec": "12-16cm",
+      "dest_temp_spec": "24C",
+      "oxygen_spec": "1800m",
+      "transit_hours": 12.0,
+      "dest_airport": "HND_DAY",
+      "dest_region": "JP_KANTO",
+      "layovers": 0,
+      "requested_boxes": 9,
+      "top_k": 5,
+      "preferred_bloodlines": ["SAKAI", "OMOSAKO"]
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "edition_tag": "2026-summer-v1",
+  "note": "Initial koi gill-quarantine, heatwave oxygen-stoppage, and airport curfew ruleset",
+  "ips_config": {
+    "temperature": 1.15,
+    "propensity_eta": 0.72,
+    "min_propensity": 0.12,
+    "ips_weight_cap": 6.5,
+    "ips_alpha": 0.45,
+    "max_free_energy": -0.35,
+    "min_domain_signal": 0.28,
+    "min_top_confidence": 0.16
+  },
+  "rules": [
+    {
+      "rule_id": "QBAN-NIIGATA-KHV-01",
+      "tier": "QUARANTINE_BAN",
+      "sub_priority": 100,
+      "action": "BLOCK",
+      "pond_regions": ["NIIGATA_QUARANTINE_ZONE"],
+      "dest_regions": [],
+      "disease_flags": ["KHV_SUSPECT", "GILL_NECROSIS"],
+      "reason_code": "KHV_GILL_QUARANTINE_ZONE_BAN",
+      "description": "Strict embargo on ponds flagged with KHV or acute gill necrosis"
+    },
+    {
+      "rule_id": "QBAN-DEST-IMPORT-02",
+      "tier": "QUARANTINE_BAN",
+      "sub_priority": 90,
+      "action": "BLOCK",
+      "pond_regions": [],
+      "dest_regions": ["AU_MELBOURNE_RESTRICTED"],
+      "disease_flags": ["SVC_OBSERVATION"],
+      "reason_code": "IMPORT_QUARANTINE_RESTRICTION",
+      "description": "Destination biosecurity embargo on active observation lots"
+    },
+    {
+      "rule_id": "HEAT-STOP-34C-01",
+      "tier": "HEATWAVE_OXYGEN_STOP",
+      "sub_priority": 95,
+      "action": "BLOCK",
+      "max_dest_temp_c": 34.0,
+      "max_pond_temp_c": 29.5,
+      "min_oxygen_margin_hours": 3.0,
+      "reason_code": "HEATWAVE_OXYGEN_DEPLETION_STOP",
+      "description": "Halt live fry dispatch when destination tarmac exceeds 34C or oxygen reserve margin falls below 3h"
+    },
+    {
+      "rule_id": "HEAT-WARN-30C-02",
+      "tier": "HEATWAVE_OXYGEN_STOP",
+      "sub_priority": 60,
+      "action": "ICE_PACK_MANDATE",
+      "max_dest_temp_c": 30.0,
+      "min_oxygen_margin_hours": 5.0,
+      "reason_code": "HEATWAVE_DOUBLE_OXYGEN_COOLING",
+      "description": "Mandate gel-ice cooling and reduced fry density between 30C and 34C"
+    },
+    {
+      "rule_id": "AIR-CURFEW-NIGHT-01",
+      "tier": "AIRPORT_CURFEW",
+      "sub_priority": 80,
+      "action": "BLOCK",
+      "restricted_airports": ["NRT_NIGHT_CARGO", "CAN_BAY_CLOSED", "LAX_CURFEW"],
+      "max_layovers": 1,
+      "reason_code": "AIRPORT_CURFEW_TRANSIT_BLOCK",
+      "description": "Reject routes hitting night cargo curfew or exceeding single layover"
+    },
+    {
+      "rule_id": "GRADE-PREF-TATEGOI-01",
+      "tier": "GRADE_PREF",
+      "sub_priority": 50,
+      "action": "BOOST",
+      "preferred_grades": ["TATEGOI", "SHOW_GRADE"],
+      "score_delta": 0.35,
+      "reason_code": "TATEGOI_BREEDER_PREFERENCE",
+      "description": "Soft ranking preference for Tategoi and Show-Grade fry lots"
+    },
+    {
+      "rule_id": "GRADE-PREF-DAINICHI-02",
+      "tier": "GRADE_PREF",
+      "sub_priority": 40,
+      "action": "BOOST",
+      "preferred_bloodlines": ["DAINICHI", "SAKAI", "MOMOTARO"],
+      "score_delta": 0.25,
+      "reason_code": "HERITAGE_BLOODLINE_PREFERENCE",
+      "description": "Soft ranking preference for heritage breeder bloodlines"
+    }
+  ]
+}
